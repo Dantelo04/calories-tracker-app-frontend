@@ -1,0 +1,7 @@
+{
+  "name": "variable-blur",
+  "version": "1.0.0",
+  "description": "Progressive variable blur native view for iOS",
+  "main": "src/index.tsx",
+  "files": ["ios", "src", "expo-module.config.json"]
+}

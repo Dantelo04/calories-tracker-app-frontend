@@ -1,57 +1,100 @@
-import { View } from "react-native";
+import { useState } from "react";
+import { View, Image, Dimensions } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useTheme } from "@/context/ThemeContext";
 import { Text } from "@/components/Text/Text";
-import { signInStyles } from "./SignIn.styles";
-import { useState } from "react";
-import { useSession } from "@/context/SessionProvider";
-import { Input } from "@/components/Input/Input";
 import { Button } from "@/components/Button/Button";
-import { Link } from "@/components/Link/Link";
+import { useSession } from "@/context/SessionProvider";
+import { signInStyles } from "./SignIn.styles";
+
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+const IMAGE_HEIGHT = SCREEN_HEIGHT * 0.55;
 
 export const SignIn = () => {
   const { theme } = useTheme();
   const styles = signInStyles(theme);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const {
-    signIn,
     signInWithGoogle,
+    signInWithApple,
     isLoading,
     error: sessionError,
   } = useSession();
+  const [pending, setPending] = useState<"apple" | "google" | null>(null);
 
-  const handleLogin = async () => {
-    await signIn(email, password);
+  const handleApple = async () => {
+    setPending("apple");
+    try {
+      await signInWithApple();
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setPending("google");
+    try {
+      await signInWithGoogle();
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
     <View style={styles.container}>
-      <Text variant="h2_extraBold">Sign In</Text>
-      <View style={styles.content}>
-        {sessionError ? (
-          <Text variant="error">{sessionError}</Text>
-        ) : null}
-        <Input
-          placeholder="Email"
-          value={email}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          onChangeText={setEmail}
+      <View style={[styles.imageWrapper, { height: IMAGE_HEIGHT }]}>
+        <Image
+          source={require("../../assets/images/yummy.png")}
+          style={styles.image}
+          resizeMode="cover"
         />
-        <Input
-          placeholder="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
+        <LinearGradient
+          colors={["transparent", theme.colors.background.primary]}
+          style={styles.gradient}
         />
-        <Button onPress={handleLogin} disabled={isLoading}>
-          {isLoading ? "Loading..." : "Sign In"}
-        </Button>
-        <Button variant="google" onPress={signInWithGoogle} disabled={isLoading}>
-          Sign in with Google
-        </Button>
+        <View style={styles.hero}>
+          <Image
+            source={require("../../assets/images/icon.png")}
+            style={styles.logo}
+          />
+          <Text variant="h1_extraBold" style={styles.wordmark}>
+            Macro
+          </Text>
+          <Text variant="body16_medium" style={styles.tagline}>
+            {t("signIn.tagline")}
+          </Text>
+        </View>
       </View>
-      <Link href="/sign-up">Don't have an account? Sign up</Link>
+
+      <View style={[styles.actions, { paddingBottom: insets.bottom + 24 }]}>
+        {sessionError ? (
+          <Text variant="error" selectable>
+            {t(sessionError as any)}
+          </Text>
+        ) : null}
+        <Button
+          variant="apple"
+          onPress={handleApple}
+          disabled={isLoading || pending !== null}
+          loading={pending === "apple"}
+        >
+          {t("signIn.continueApple")}
+        </Button>
+        <Button
+          variant="google"
+          onPress={handleGoogle}
+          disabled={isLoading || pending !== null}
+          loading={pending === "google"}
+        >
+          {t("signIn.continueGoogle")}
+        </Button>
+        <Text variant="body12_medium" style={styles.legal}>
+          {t("signIn.legal")}
+        </Text>
+      </View>
     </View>
   );
 };

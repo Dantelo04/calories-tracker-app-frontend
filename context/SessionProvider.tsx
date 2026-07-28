@@ -2,15 +2,20 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useMemo,
   useCallback,
   ReactNode,
 } from "react";
+import { AppState, AppStateStatus, Platform } from "react-native";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { authClient } from "@/lib/auth-client";
+import { getProfile, type Profile } from "@/lib/api";
 import * as SplashScreen from "expo-splash-screen";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
+import { posthog } from "@/lib/posthog";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -27,16 +32,21 @@ interface User {
 interface SessionContextType {
   session: any | null;
   user: User | null;
+  profile: Profile | null;
+  onboardingCompleted: boolean;
+  isProfileLoaded: boolean;
   isLoading: boolean;
   isInitialized: boolean;
   isAuthenticated: boolean;
   error: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
   signUp: (email: string, password: string, name: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -51,6 +61,8 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
 }) => {
   const [session, setSession] = useState<any | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [isProfileLoaded, setIsProfileLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -59,6 +71,36 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
     initializeSession();
   }, []);
 
+  // Refresh session whenever the app returns to foreground (covers OAuth callback).
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next: AppStateStatus) => {
+      const prev = appStateRef.current;
+      appStateRef.current = next;
+      if (prev.match(/inactive|background/) && next === "active") {
+        refreshSession();
+      }
+    });
+    return () => sub.remove();
+  }, [refreshSession]);
+
+  // Loads the user's profile (onboarding state + macro targets) from the backend.
+  const loadProfile = useCallback(async () => {
+    try {
+      const p = await getProfile();
+      setProfile(p);
+    } catch (err) {
+      setProfile(null);
+    } finally {
+      setIsProfileLoaded(true);
+    }
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    setIsProfileLoaded(false);
+    await loadProfile();
+  }, [loadProfile]);
+
   const initializeSession = async () => {
     try {
       setIsLoading(true);
@@ -66,9 +108,13 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
       if (currentSession?.data) {
         setSession(currentSession.data.session);
         setUser(currentSession.data.user as User);
+        await loadProfile();
+      } else {
+        setIsProfileLoaded(true);
       }
     } catch (err) {
-      setError("Failed to initialize session");
+      setError("errors.initSession");
+      setIsProfileLoaded(true);
     } finally {
       setIsLoading(false);
       setIsInitialized(true);
@@ -94,35 +140,43 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
       }
 
       if (currentSession?.data) {
+        const u = currentSession.data.user as User;
         setSession(currentSession.data.session);
-        setUser(currentSession.data.user as User);
+        setUser(u);
+        posthog.identify(u.id, {
+          $set: { email: u.email, name: u.name },
+          $set_once: { created_at: u.createdAt.toISOString() },
+        });
+        await loadProfile();
       } else {
         setSession(null);
         setUser(null);
+        setProfile(null);
+        setIsProfileLoaded(true);
       }
     } catch (err) {
-      setError("Failed to refresh session");
+      setError("errors.refreshSession");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [loadProfile]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     try {
       setIsLoading(true);
       setError(null);
-      await SecureStore.deleteItemAsync("expotemplateapp_cookie");
-      await SecureStore.deleteItemAsync("expotemplateapp_session_data");
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_cookie`);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_session_data`);
       await authClient.signIn.email(
         { email, password },
         {
           onError: (err) => {
-            setError(err?.error?.message || "Failed to sign in");
+            setError(err?.error?.message || "errors.signIn");
           },
         }
       );
     } catch (err) {
-      setError("Unexpected error during sign-in");
+      setError("errors.signInUnexpected");
     } finally {
       await refreshSession();
       setIsLoading(false);
@@ -133,16 +187,62 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
     try {
       setIsLoading(true);
       setError(null);
-      await SecureStore.deleteItemAsync("expotemplateapp_cookie");
-      await SecureStore.deleteItemAsync("expotemplateapp_session_data");
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_cookie`);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_session_data`);
       await authClient.signIn.social({
         provider: "google",
         callbackURL: `${
           process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"
         }://`,
       });
+      posthog.capture("user_signed_in", { provider: "google" });
     } catch (err) {
-      setError("Unexpected error during sign-in with Google");
+      setError("errors.googleUnexpected");
+    } finally {
+      await refreshSession();
+      setIsLoading(false);
+    }
+  }, [refreshSession]);
+
+  const signInWithApple = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_cookie`);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_session_data`);
+
+      // Native Sign In with Apple on iOS — returns an identity token we hand to
+      // the backend directly (no browser redirect). Falls back to the web OAuth
+      // flow on other platforms / when native is unavailable.
+      if (Platform.OS === "ios" && (await AppleAuthentication.isAvailableAsync())) {
+        const credential = await AppleAuthentication.signInAsync({
+          requestedScopes: [
+            AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+            AppleAuthentication.AppleAuthenticationScope.EMAIL,
+          ],
+        });
+        if (!credential.identityToken) {
+          throw new Error("No identity token returned from Apple");
+        }
+        await authClient.signIn.social({
+          provider: "apple",
+          idToken: { token: credential.identityToken },
+        });
+      } else {
+        await authClient.signIn.social({
+          provider: "apple",
+          callbackURL: `${
+            process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"
+          }://`,
+        });
+      }
+      posthog.capture("user_signed_in", { provider: "apple" });
+    } catch (err) {
+      // User-cancelled native sheet is not an error to surface.
+      if ((err as { code?: string })?.code === "ERR_REQUEST_CANCELED") {
+        return;
+      }
+      setError("errors.appleUnexpected");
     } finally {
       await refreshSession();
       setIsLoading(false);
@@ -157,12 +257,12 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
         { email, password, name },
         {
           onError: (err) => {
-            setError(err?.error?.message || "Failed to sign up");
+            setError(err?.error?.message || "errors.signUp");
           },
         }
       );
     } catch (err) {
-      setError("Unexpected error during sign-up");
+      setError("errors.signUpUnexpected");
     } finally {
       await refreshSession();
       setIsLoading(false);
@@ -171,15 +271,19 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
 
   const signOut = useCallback(async () => {
     setIsLoading(true);
+    posthog.capture("user_signed_out");
     try {
       await authClient.signOut();
     } catch (err) {
       // Server failed, clean up locally anyway
     } finally {
+      posthog.reset();
       setSession(null);
       setUser(null);
-      await SecureStore.deleteItemAsync("expotemplateapp_cookie");
-      await SecureStore.deleteItemAsync("expotemplateapp_session_data");
+      setProfile(null);
+      setIsProfileLoaded(true);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_cookie`);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_session_data`);
       try { await AsyncStorage.clear(); } catch (_) {}
       setIsLoading(false);
     }
@@ -190,12 +294,14 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
     try {
       await authClient.deleteUser();
     } catch (err) {
-      setError("Unexpected error during delete account");
+      setError("errors.deleteAccount");
     } finally {
       setSession(null);
       setUser(null);
-      await SecureStore.deleteItemAsync("expotemplateapp_cookie");
-      await SecureStore.deleteItemAsync("expotemplateapp_session_data");
+      setProfile(null);
+      setIsProfileLoaded(true);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_cookie`);
+      await SecureStore.deleteItemAsync(`${process.env.EXPO_PUBLIC_APP_SCHEME || "expotemplateapp"}_session_data`);
       try { await AsyncStorage.clear(); } catch (_) {}
       setIsLoading(false);
     }
@@ -206,21 +312,26 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
   const value: SessionContextType = useMemo(() => ({
     session,
     user,
+    profile,
+    onboardingCompleted: !!profile?.onboardingCompleted,
+    isProfileLoaded,
     isLoading,
     isInitialized,
     isAuthenticated: !!session,
     error,
     signIn,
     signInWithGoogle,
+    signInWithApple,
     signUp,
     signOut,
     deleteAccount,
     refreshSession,
+    refreshProfile,
     clearError,
   }), [
-    session, user, isLoading, isInitialized, error,
-    signIn, signInWithGoogle, signUp, signOut, deleteAccount,
-    refreshSession, clearError,
+    session, user, profile, isProfileLoaded, isLoading, isInitialized, error,
+    signIn, signInWithGoogle, signInWithApple, signUp, signOut, deleteAccount,
+    refreshSession, refreshProfile, clearError,
   ]);
 
   return (
@@ -237,6 +348,8 @@ export const useSession = (): SessionContextType => {
 };
 
 export const useUser = () => useSession().user;
+
+export const useProfile = () => useSession().profile;
 
 export const useAuth = () => {
   const { isAuthenticated, isLoading } = useSession();

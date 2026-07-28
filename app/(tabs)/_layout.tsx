@@ -1,52 +1,46 @@
+import { useEffect, useState } from "react";
 import { Tabs } from "expo-router";
-import { useTheme } from "@/context/ThemeContext";
-import { FontAwesome6 } from "@expo/vector-icons";
-import { Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { MacroTabBar } from "@/components/MacroTabBar/MacroTabBar";
+import { CameraTour } from "@/components/CameraTour/CameraTour";
 
-function TabBarIcon(props: {
-  name: React.ComponentProps<typeof FontAwesome6>["name"];
-  color: string;
-}) {
-  return (
-    <FontAwesome6
-      size={Platform.OS === "ios" ? 26 : 24}
-      style={{ marginBottom: -3 }}
-      {...props}
-    />
-  );
-}
+// Approximate height of the tab bar content + FAB above safe area.
+// Used to position the CameraTour tooltip just above the camera FAB.
+const TAB_BAR_BASE_HEIGHT = 72;
 
 export default function TabLayout() {
-  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [tourVisible, setTourVisible] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem("show_camera_tour").then((val) => {
+      if (val === "1") {
+        AsyncStorage.removeItem("show_camera_tour");
+        setTourVisible(true);
+      }
+    });
+  }, []);
+
+  const tooltipBottom = TAB_BAR_BASE_HEIGHT + insets.bottom + 28 + 8;
 
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: theme.colors.text.primary,
-        tabBarInactiveTintColor: theme.colors.text.secondary,
-        tabBarShowLabel: true,
-        tabBarStyle: {
-          backgroundColor: theme.colors.background.primary,
-          borderTopColor: theme.colors.border.primary,
-        },
-        headerStyle: {
-          backgroundColor: theme.colors.background.primary,
-        },
-        headerShadowVisible: false,
-        headerTitleStyle: {
-          fontSize: 18,
-          fontFamily: theme.typography.fontFamily.medium,
-          color: theme.colors.text.secondary,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: "Home",
-          tabBarIcon: ({ color }) => <TabBarIcon name="house" color={color} />,
-        }}
+    <>
+      <Tabs
+        tabBar={(props) => <MacroTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+      >
+        <Tabs.Screen name="home" />
+        <Tabs.Screen name="history" />
+        <Tabs.Screen name="streak" />
+        <Tabs.Screen name="profile" />
+      </Tabs>
+
+      <CameraTour
+        visible={tourVisible}
+        bottomOffset={tooltipBottom}
+        onDone={() => setTourVisible(false)}
       />
-    </Tabs>
+    </>
   );
 }

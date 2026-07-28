@@ -28,7 +28,11 @@ interface TextProps extends RNTextProps {
     | "button_small"
     | "error"
     | "currency"
-    | "bigTitle";
+    | "bigTitle"
+    | "display_800"
+    | "bigNum"
+    | "screenTitle"
+    | "eyebrow";
 }
 
 export const Text = ({

@@ -150,6 +150,38 @@ const textStyles = (theme: Theme) => StyleSheet.create({
     color: theme.colors.text.currency,
     includeFontPadding: false,
   },
+  display_800: {
+    fontSize: 46,
+    lineHeight: 48,
+    letterSpacing: -1.5,
+    fontFamily: theme.typography.fontFamily.extraBold,
+    color: theme.colors.text.primary,
+    fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
+  },
+  bigNum: {
+    fontSize: 30,
+    letterSpacing: -1,
+    fontFamily: theme.typography.fontFamily.extraBold,
+    color: theme.colors.text.primary,
+    fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
+  },
+  screenTitle: {
+    fontSize: 25,
+    letterSpacing: -0.5,
+    fontFamily: theme.typography.fontFamily.bold,
+    color: theme.colors.text.primary,
+    includeFontPadding: false,
+  },
+  eyebrow: {
+    fontSize: 12,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    fontFamily: theme.typography.fontFamily.semiBold,
+    color: theme.colors.text.secondary,
+    includeFontPadding: false,
+  },
 });
 
 export default textStyles;

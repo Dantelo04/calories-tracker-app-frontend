@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "Expo Template",
+    "name": "Macro",
     "slug": "expo-template-app-v3",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "expotemplateapp",
-    "userInterfaceStyle": "automatic",
-    "backgroundColor": "#FEFAE0",
+    "scheme": "macroapp",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0E0F12",
     "platforms": [
       "ios",
       "android"
@@ -16,8 +16,9 @@
     "jsEngine": "hermes",
     "ios": {
       "supportsTablet": false,
-      "backgroundColor": "#FEFAE0",
-      "bundleIdentifier": "com.template.expotemplateapp",
+      "backgroundColor": "#0E0F12",
+      "bundleIdentifier": "com.dantelo.macro",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -28,16 +29,16 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#FEFAE0"
+        "backgroundColor": "#0E0F12"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.template.expotemplateapp",
+      "package": "com.dantelo.macroapp",
       "intentFilters": [
         {
           "action": "VIEW",
           "data": [
             {
-              "scheme": "expotemplateapp"
+              "scheme": "macroapp"
             }
           ],
           "category": [
@@ -49,6 +50,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-apple-authentication",
       [
         "expo-font",
         {
@@ -64,19 +66,19 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FEFAE0",
+          "backgroundColor": "#0E0F12",
           "image": "./assets/images/splash.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "dark": {
             "image": "./assets/images/splash.png",
-            "backgroundColor": "#FEFAE0"
+            "backgroundColor": "#0E0F12"
           },
           "android": {
             "image": "./assets/images/splash.png",
             "imageWidth": 200,
             "resizeMode": "cover",
-            "backgroundColor": "#FEFAE0"
+            "backgroundColor": "#0E0F12"
           },
           "ios": {
             "image": "./assets/images/splash.png",
@@ -87,7 +89,14 @@
       ],
       "expo-localization",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Macro uses the camera to scan your food and read nutrition barcodes."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

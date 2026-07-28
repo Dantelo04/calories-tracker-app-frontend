@@ -1,0 +1,1 @@
+{"data": {"type": "profiles", "attributes": {"name": "Macro App Store", "profileType": "IOS_APP_STORE"}, "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": "S444WWJV3Z"}}, "certificates": {"data": [{"type": "certificates", "id": "9G4TGB7D72"}]}}}}

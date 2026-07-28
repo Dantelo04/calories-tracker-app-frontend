@@ -1,0 +1,1 @@
+{"data": {"type": "betaTesters", "attributes": {"firstName": "Dante", "lastName": "Rivarola", "email": "dante.rivadi@gmail.com"}, "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": "d4dcfcb4-3f2b-4140-a1fc-ffe28abe03b9"}]}}}}
